@@ -13,6 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: c7ffbfbb83264080ecb7a902644460e50f05345b
       - uses: nubjs/setup-nub@47e5e7393d50f4e9544ddaf756aa277972afba2d # v0
         with:
           nub-version: "0.8.3"
@@ -21,8 +23,9 @@ jobs:
           lsb_release -a || cat /etc/os-release
           echo "node: $(node -v)"
           echo "nub: $(nub --version)"
-          echo "base: a68a1aee7b3b4c189bac19680dd6f0a1ac9e9e9f"
-          echo "commit: $GITHUB_SHA"
+          echo "checked-out-sha: $(git rev-parse HEAD)"
+          echo "workflow-trigger-sha: $GITHUB_SHA"
+          git status --short
       - name: Install dependencies
         run: nub install --frozen-lockfile
       - name: Build
@@ -42,3 +45,6 @@ jobs:
       - name: Targeted BUG-06 tests
         if: ${{ !cancelled() }}
         run: nub exec --node vitest run packages/zod/src/v4/classic/tests/string-formats.test.ts packages/zod/src/v4/classic/tests/async-refinements.test.ts packages/zod/src/v4/mini/tests/string.test.ts packages/zod/src/v4/core/tests/compile.test.ts packages/zod/src/v4/core/tests/compile-differential.test.ts
+      - name: Documentation API tests
+        if: ${{ !cancelled() }}
+        run: nub exec --node vitest run packages/docs/content/api.test.ts
