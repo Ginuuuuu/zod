@@ -123,3 +123,68 @@ test("z.hex", () => {
   expect(hexSchema.safeParse("hello world").success).toBe(false);
   expect(hexSchema.safeParse("123-abc").success).toBe(false);
 });
+
+test("z.stringFormat async callbacks", async () => {
+  let calls = 0;
+  const failSchema = z.stringFormat("token", async () => {
+    calls++;
+    return false;
+  });
+  const failRes = await failSchema.safeParseAsync("invalid");
+  expect(calls).toBe(1);
+  expect(failRes.success).toBe(false);
+  if (!failRes.success) {
+    expect(failRes.error.issues).toMatchObject([{ code: "invalid_format", format: "token", message: "Invalid token" }]);
+  }
+  await expect(failSchema.parseAsync("invalid")).rejects.toThrow();
+
+  let passCalls = 0;
+  const passSchema = z.stringFormat("token", async () => {
+    passCalls++;
+    return true;
+  });
+  expect(await passSchema.safeParseAsync("valid")).toEqual({ success: true, data: "valid" });
+  expect(passCalls).toBe(1);
+
+  const promiseSchema = z.stringFormat("token", () => Promise.resolve(false), { error: "Bad token" });
+  const promiseRes = await promiseSchema.safeParseAsync("invalid");
+  expect(promiseRes.success).toBe(false);
+  if (!promiseRes.success) {
+    expect(promiseRes.error.issues).toMatchObject([{ code: "invalid_format", format: "token", message: "Bad token" }]);
+  }
+  await expect(promiseSchema.parseAsync("invalid")).rejects.toThrow();
+  expect(() => promiseSchema.parse("invalid")).toThrow(z.core.$ZodAsyncError);
+  expect(() => promiseSchema.safeParse("invalid")).toThrow(z.core.$ZodAsyncError);
+
+  const promiseTrue = z.stringFormat("token", () => Promise.resolve(true));
+  expect(await promiseTrue.safeParseAsync("valid")).toEqual({ success: true, data: "valid" });
+
+  const rejectSchema = z.stringFormat("token", async () => {
+    throw new Error("boom");
+  });
+  await expect(rejectSchema.safeParseAsync("invalid")).rejects.toThrow("boom");
+  await expect(rejectSchema.parseAsync("invalid")).rejects.toThrow("boom");
+
+  expect(() => failSchema.parse("invalid")).toThrow(z.core.$ZodAsyncError);
+  expect(() => failSchema.safeParse("invalid")).toThrow(z.core.$ZodAsyncError);
+  expect(calls).toBe(4);
+
+  const attached = z.string().check(z.stringFormat("token", async () => false));
+  expect((await attached.safeParseAsync("invalid")).success).toBe(false);
+  expect(() => attached.safeParse("invalid")).toThrow(z.core.$ZodAsyncError);
+
+  let downstreamRuns = 0;
+  const aborting = z
+    .stringFormat("token", async () => false, { abort: true })
+    .transform((v) => {
+      downstreamRuns++;
+      return v.toUpperCase();
+    });
+  const abortRes = await aborting.safeParseAsync("invalid");
+  expect(abortRes.success).toBe(false);
+  expect(downstreamRuns).toBe(0);
+
+  const syncSchema = z.stringFormat("token", (val) => val === "ok");
+  expect(syncSchema.safeParse("ok")).toEqual({ success: true, data: "ok" });
+  expect(syncSchema.safeParse("bad").success).toBe(false);
+});

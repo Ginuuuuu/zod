@@ -685,6 +685,8 @@ myFormat.parse("invalid input!");
 // ]
 ```
 
+Async predicates are also supported; use async parsing (`parseAsync()` / `safeParseAsync()`) so Zod awaits the returned `Promise` and reports an `"invalid_format"` issue when it resolves to a falsy value. Synchronous parsing (`parse()` / `safeParse()`) throws `$ZodAsyncError` when a predicate returns a `Promise`.
+
 ## Template literals
 
 > Introduced in `zod@4.0`.

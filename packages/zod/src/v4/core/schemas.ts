@@ -1265,7 +1265,7 @@ export const $ZodJWT: core.$constructor<$ZodJWT> = /*@__PURE__*/ core.$construct
 //////////////////////////////   ZodCustomStringFormat   //////////////////////////////
 
 export interface $ZodCustomStringFormatDef<Format extends string = string> extends $ZodStringFormatDef<Format> {
-  fn: (val: string) => unknown;
+  fn: (val: string) => util.MaybeAsync<unknown>;
 }
 
 export interface $ZodCustomStringFormatInternals<Format extends string = string>
@@ -1282,18 +1282,31 @@ export const $ZodCustomStringFormat: core.$constructor<$ZodCustomStringFormat> =
   (inst, def): void => {
     $ZodStringFormat.init(inst, def);
     inst._zod.check = (payload) => {
-      if (def.fn(payload.value)) return;
-
-      payload.issues.push({
-        code: "invalid_format",
-        format: def.format,
-        input: payload.value,
-        inst,
-        continue: !def.abort,
-      });
+      const r = def.fn(payload.value);
+      if (r instanceof Promise) {
+        return r.then((resolved) => handleCustomStringFormatResult(resolved, payload, inst, def));
+      }
+      handleCustomStringFormatResult(r, payload, inst, def);
+      return;
     };
   }
 );
+
+function handleCustomStringFormatResult(
+  result: unknown,
+  payload: ParsePayload<string>,
+  inst: $ZodCustomStringFormat,
+  def: $ZodCustomStringFormatDef
+): void {
+  if (result) return;
+  payload.issues.push({
+    code: "invalid_format",
+    format: def.format,
+    input: payload.value,
+    inst,
+    continue: !def.abort,
+  });
+}
 
 /////////////////////////////////////////
 /////////////////////////////////////////

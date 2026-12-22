@@ -1365,6 +1365,70 @@ test("ZodCompileAsyncError thrown on async transform", () => {
   expect(() => compile(schema, { strict: true })).toThrow(ZodCompileAsyncError);
 });
 
+test("stringFormat async callbacks with compile()", async () => {
+  const failAsync = z.stringFormat("token", async () => false);
+  expect(() => compile(failAsync, { strict: true })).toThrow(ZodCompileAsyncError);
+  expect(() => compile(z.object({ token: failAsync }), { strict: true })).toThrow(ZodCompileAsyncError);
+  expect(() => compile(z.union([failAsync, z.literal(1)]), { strict: true })).toThrow(ZodCompileAsyncError);
+
+  const fallback = compile(failAsync);
+  expect(() => fallback.parse("invalid")).toThrow($ZodAsyncError);
+  expect(() => fallback.safeParse("invalid")).toThrow($ZodAsyncError);
+  expect((await fallback.safeParseAsync("invalid")).success).toBe(false);
+
+  const passAsync = compile(z.stringFormat("token", async () => true));
+  expect(await passAsync.parseAsync("valid")).toBe("valid");
+  expect(await passAsync.safeParseAsync("valid")).toEqual({ success: true, data: "valid" });
+
+  let promiseFailCalls = 0;
+  const promiseFalse = z.stringFormat("token", () => {
+    promiseFailCalls++;
+    return Promise.resolve(false);
+  });
+  const strictPromiseFalse = compile(promiseFalse, { strict: true });
+  expect(() => strictPromiseFalse.parse("invalid")).toThrow($ZodAsyncError);
+  expect(promiseFailCalls).toBe(1);
+  expect(() => strictPromiseFalse.safeParse("invalid")).toThrow($ZodAsyncError);
+  expect(promiseFailCalls).toBe(2);
+  expect((await strictPromiseFalse.safeParseAsync("invalid")).success).toBe(false);
+  expect(promiseFailCalls).toBe(3);
+
+  let promisePassCalls = 0;
+  const promiseTrue = compile(
+    z.stringFormat("token", () => {
+      promisePassCalls++;
+      return Promise.resolve(true);
+    })
+  );
+  expect(() => promiseTrue.safeParse("valid")).toThrow($ZodAsyncError);
+  expect(promisePassCalls).toBe(1);
+  expect(await promiseTrue.safeParseAsync("valid")).toEqual({ success: true, data: "valid" });
+  expect(promisePassCalls).toBe(2);
+
+  let syncCalls = 0;
+  const syncCompiled = compile(
+    z.stringFormat("token", (val) => {
+      syncCalls++;
+      return val === "ok";
+    })
+  );
+  expect(syncCompiled.safeParse("ok")).toEqual({ success: true, data: "ok" });
+  expect(syncCalls).toBe(1);
+  expect(syncCompiled.safeParse("bad").success).toBe(false);
+
+  const objCompiled = compile(z.object({ token: promiseFalse }));
+  expect(() => objCompiled.safeParse({ token: "invalid" })).toThrow($ZodAsyncError);
+  expect((await objCompiled.safeParseAsync({ token: "invalid" })).success).toBe(false);
+
+  const unionLiteral = compile(z.union([promiseFalse, z.literal(1)]));
+  expect(() => unionLiteral.parse("invalid")).toThrow($ZodAsyncError);
+  expect(() => unionLiteral.safeParse("invalid")).toThrow($ZodAsyncError);
+  expect(unionLiteral.safeParse(1)).toEqual({ success: true, data: 1 });
+
+  const unionString = compile(z.union([promiseFalse, z.string()]));
+  expect(() => unionString.safeParse("invalid")).toThrow($ZodAsyncError);
+});
+
 test("compiled clone is composable inside another schema", () => {
   const inner = z.object({ name: z.string() });
   const compiledInner = compile(inner);
