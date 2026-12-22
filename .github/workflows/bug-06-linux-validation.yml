@@ -1,0 +1,44 @@
+name: BUG-06 Linux Validation
+
+on:
+  push:
+    branches:
+      - ci/bug-06-linux-validation
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: nubjs/setup-nub@47e5e7393d50f4e9544ddaf756aa277972afba2d # v0
+        with:
+          nub-version: "0.8.3"
+      - name: Record environment
+        run: |
+          lsb_release -a || cat /etc/os-release
+          echo "node: $(node -v)"
+          echo "nub: $(nub --version)"
+          echo "base: a68a1aee7b3b4c189bac19680dd6f0a1ac9e9e9f"
+          echo "commit: $GITHUB_SHA"
+      - name: Install dependencies
+        run: nub install --frozen-lockfile
+      - name: Build
+        run: nub run build
+      - name: Comments check
+        if: ${{ !cancelled() }}
+        run: nub run check:comments
+      - name: Format check
+        if: ${{ !cancelled() }}
+        run: nub run format:check
+      - name: Lint check
+        if: ${{ !cancelled() }}
+        run: nub run lint:check
+      - name: Full test suite
+        if: ${{ !cancelled() }}
+        run: nub run test
+      - name: Targeted BUG-06 tests
+        if: ${{ !cancelled() }}
+        run: nub exec --node vitest run packages/zod/src/v4/classic/tests/string-formats.test.ts packages/zod/src/v4/classic/tests/async-refinements.test.ts packages/zod/src/v4/mini/tests/string.test.ts packages/zod/src/v4/core/tests/compile.test.ts packages/zod/src/v4/core/tests/compile-differential.test.ts
